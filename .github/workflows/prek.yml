@@ -16,6 +16,6 @@ jobs:
       run: uv sync --locked --python ">=3.12"
     - name: Run unit tests
       run: uv run --locked python -m unittest discover -s tests -v
-    - uses: j178/prek-action@v1
+    - uses: j178/prek-action@v3.1.2
       with:
         extra-args: --all-files

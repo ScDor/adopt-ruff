@@ -1,8 +1,12 @@
 amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
-local ruffFiles = List(
+// Preserve the Python and configuration filenames recognized by prek 0.3.2.
+local pythonFiles = List(
     new FileSelector { types = List("python") },
+    new FileSelector { glob = List("**/*.{gyp,gypi,pyt,tac,wsgi}", "**/.pdbrc", "**/wscript") },
+)
+local ruffFiles = pythonFiles + List(
     new FileSelector { glob = "**/*.ipynb" },
 )
 
@@ -11,19 +15,26 @@ local fast = new Mapping<String, Step> {
     ["newline"] = Builtins.newlines
     ["conflicts"] = Builtins.check_merge_conflict
     ["toml"] {
-        glob = "**/*.toml"
+        glob = List("**/*.toml", "**/Pipfile", "**/Cargo.lock", "**/poetry.lock")
         check = "uv run --locked check-toml {{files}}"
     }
     ["yaml"] {
-        glob = List("**/*.yaml", "**/*.yml")
+        glob = List(
+            "**/*.{yaml,yml,eyaml,yamlld}",
+            "**/.{ansible-lint,clang-format,clang-tidy,salt-lint,yamllint}",
+        )
         check = "uv run --locked check-yaml {{files}}"
     }
     ["json"] {
-        glob = "**/*.json"
+        glob = List(
+            "**/*.{json,ejson,geojson,ipynb,jsonld,xctestplan}",
+            "**/.{babelrc,bowerrc,csslintrc,jshintrc,mention-bot}",
+            "**/Pipfile.lock",
+        )
         check = "uv run --locked check-json {{files}}"
     }
     ["ast"] {
-        types = List("python")
+        match_any = pythonFiles
         exclude = "**/*.pyi"  // Stubs are linted by Ruff.
         check = "uv run --locked check-ast {{files}}"
     }

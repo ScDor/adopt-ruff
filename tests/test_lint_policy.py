@@ -33,14 +33,18 @@ class LintPolicyTests(unittest.TestCase):
         self.assertIn("D103", result.stdout)
 
     def test_extensionless_python_script(self) -> None:
-        """Keep executable Python scripts in the fast checks after migration."""
+        """Keep Python scripts and special configuration names in the fast checks."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env["GIT_CONFIG_GLOBAL"] = os.devnull  # Ignore user-wide file exclusions.
         with TemporaryDirectory() as directory:
             root = Path(directory)
             shutil.copy(Path(__file__).resolve().parents[1] / "hk.pkl", root)
             script = root / "example"
             script.write_text("#!/usr/bin/env python3\npass\n")
             script.chmod(0o700)
+            names = ("Pipfile", "Pipfile.lock", ".yamllint", "demo.ipynb", "wscript")
+            for name in names:
+                (root / name).touch()
             subprocess.run(
                 ["git", "init", "--quiet"],  # noqa: S607 - use Git on PATH
                 cwd=root,
@@ -54,8 +58,7 @@ class LintPolicyTests(unittest.TestCase):
                     "pre-commit",
                     "--plan",
                     "--json",
-                    "--",
-                    "example",
+                    "--all",
                 ],
                 cwd=root,
                 env=env,
@@ -64,5 +67,9 @@ class LintPolicyTests(unittest.TestCase):
                 text=True,
             )
         steps = json.loads(result.stdout)["steps"]
-        included = {s["name"] for s in steps if s["status"] == "included"}
-        self.assertLessEqual({"ast", "ruff", "format"}, included)
+        counts = {s["name"]: s["fileCount"] for s in steps if s["status"] == "included"}
+        # Both scripts need AST checks. Ruff also reads the JSON notebook.
+        expected = {"ast": 2, "ruff": 3, "format": 3, "json": 2, "toml": 1, "yaml": 1}
+        for step, count in expected.items():
+            with self.subTest(step=step):
+                self.assertEqual(counts.get(step), count)

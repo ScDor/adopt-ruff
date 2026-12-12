@@ -38,6 +38,14 @@ class ConfigurationTests(unittest.TestCase):
         self.assertIn("You used --no-preview", report)
         self.assertFalse(list((self.root / "artifacts").glob("*.csv")))
 
+    def test_no_config_uses_defaults(self) -> None:
+        """Exclude default Pyflakes rules while suggesting other rules."""
+        result = self.run_cli("--no-preview", XDG_CONFIG_HOME=str(self.root))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = (self.root / "result.md").read_text()
+        self.assertIn("| D100 ", report)
+        self.assertNotIn("| F401 ", report)
+
     def test_missing_config(self) -> None:
         """Reject an explicit missing configuration before writing a report."""
         result = self.run_cli(ADOPT_RUFF_CONFIG_FILE_PATH="missing.toml")

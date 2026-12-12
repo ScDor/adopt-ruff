@@ -53,4 +53,10 @@ ignore = [
 "adopt_ruff/utils.py" = ["D100", "D103", "FBT001", "TRY003", "EM101"]
 "adopt_ruff/models/ruff_config.py" = ["D100", "D101", "D102", "E501", "TRY003", "EM102"]
 "tests/__init__.py" = ["D104"]  # Empty package marker.
-"tests/*.py" = ["PT009"]  # Use unittest assertions with unittest discovery.
+# These suites use unittest assertions with unittest discovery.
+"tests/test_classification.py" = ["PT009"]
+"tests/test_configuration.py" = ["PT009"]
+"tests/test_lint_policy.py" = ["PT009"]
+"tests/test_report.py" = ["PT009"]
+"tests/test_ruff_output.py" = ["PT009"]
+"tests/test_rule_lookup.py" = ["PT009"]

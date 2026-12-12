@@ -60,3 +60,7 @@ ignore = [
 "tests/test_report.py" = ["PT009"]
 "tests/test_ruff_output.py" = ["PT009"]
 "tests/test_rule_lookup.py" = ["PT009"]
+
+[tool.uv]
+# Pin the development build without constraining downstream installers.
+build-constraint-dependencies = ["hatchling==1.33.0"]

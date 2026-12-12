@@ -78,6 +78,31 @@ class HookTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("F401", result.stdout + result.stderr)
 
+    def test_pre_commit_checks_script_types(self) -> None:
+        """Catch type errors in extensionless scripts before commit."""
+        script = self.root / "example"
+        script.write_text('#!/usr/bin/env python3\ncount: int = "one"\n')
+        script.chmod(0o700)
+        result = subprocess.run(
+            [  # noqa: S607 - use mise's hk
+                "hk",
+                "run",
+                "pre-commit",
+                "--check",
+                "--step",
+                "ty",
+                "--",
+                "example",
+            ],
+            cwd=self.root,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid-assignment", result.stdout + result.stderr)
+
     def test_extensionless_python_script(self) -> None:
         """Keep Python scripts and special configuration names in the full gate."""
         script = self.root / "example"

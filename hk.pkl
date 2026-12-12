@@ -38,6 +38,10 @@ local fast = new Mapping<String, Step> {
         exclude = "**/*.pyi"  // Stubs are linted by Ruff.
         check = "uv run --locked check-ast {{files}}"
     }
+    ["ty"] {
+        match_any = ruffFiles
+        check = "uv run --locked --all-groups ty check -- {{files}}"
+    }
     ["ruff"] {
         match_any = ruffFiles
         check = "uv run --locked ruff check --no-fix --no-fix-only {{files}}"
@@ -53,7 +57,6 @@ local fast = new Mapping<String, Step> {
 local full = (fast) {
     ["ty"] {
         // Directory discovery alone skips extensionless Python scripts.
-        match_any = ruffFiles
         check = "uv run --locked --all-groups ty check . -- {{files}}"
     }
     ["duplicates"] { check = "jscpd adopt_ruff tests --threshold 0 --fail-on-empty" }

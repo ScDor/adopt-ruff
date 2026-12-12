@@ -19,6 +19,8 @@ class ReportTest(TestCase):
     def test_fix_availability_and_violation_counts(self):
         with TemporaryDirectory() as directory, chdir(directory):
             Path("artifacts").mkdir()
+            # Keep user-level Ruff settings such as fix = true out of the fixture.
+            Path("ruff.toml").touch()
             Path("example.py").write_text(
                 'import os\nprint(f"hello", missing, missing)\n'
             )
@@ -67,4 +69,7 @@ class ReportTest(TestCase):
             self.assertEqual(
                 [r["Code"] for r in read_rows("autofixable")], ["F401", "F541"]
             )
-            self.assertEqual([r["Code"] for r in read_rows("applicable")], ["F821"])
+            self.assertEqual(
+                [(r["Code"], r["Violations"]) for r in read_rows("applicable")],
+                [("F821", "2")],
+            )

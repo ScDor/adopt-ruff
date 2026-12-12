@@ -1,12 +1,16 @@
-"""Check that legacy docstring exceptions stay local to existing modules."""
+"""Exercise repository lint policy and hook coverage."""
 
+import json
+import os
+import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 class LintPolicyTests(unittest.TestCase):
-    """Exercise the repository configuration with the locked Ruff."""
+    """Check the repository configuration with the pinned tools."""
 
     def test_new_module_requires_docstrings(self) -> None:
         """A new module and its public function must both be documented."""
@@ -27,3 +31,38 @@ class LintPolicyTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("D100", result.stdout)
         self.assertIn("D103", result.stdout)
+
+    def test_extensionless_python_script(self) -> None:
+        """Keep executable Python scripts in the fast checks after migration."""
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copy(Path(__file__).resolve().parents[1] / "hk.pkl", root)
+            script = root / "example"
+            script.write_text("#!/usr/bin/env python3\npass\n")
+            script.chmod(0o700)
+            subprocess.run(
+                ["git", "init", "--quiet"],  # noqa: S607 - use Git on PATH
+                cwd=root,
+                env=env,
+                check=True,
+            )
+            result = subprocess.run(
+                [  # noqa: S607 - use mise's hk
+                    "hk",
+                    "run",
+                    "pre-commit",
+                    "--plan",
+                    "--json",
+                    "--",
+                    "example",
+                ],
+                cwd=root,
+                env=env,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+        steps = json.loads(result.stdout)["steps"]
+        included = {s["name"] for s in steps if s["status"] == "included"}
+        self.assertLessEqual({"ast", "ruff", "format"}, included)

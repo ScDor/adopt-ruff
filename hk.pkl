@@ -1,6 +1,11 @@
 amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
+local ruffFiles = List(
+    new FileSelector { types = List("python") },
+    new FileSelector { glob = "**/*.ipynb" },
+)
+
 local fast = new Mapping<String, Step> {
     ["whitespace"] = Builtins.trailing_whitespace
     ["newline"] = Builtins.newlines
@@ -18,16 +23,17 @@ local fast = new Mapping<String, Step> {
         check = "uv run --locked check-json {{files}}"
     }
     ["ast"] {
-        glob = "**/*.py"
+        types = List("python")
+        exclude = "**/*.pyi"  // Stubs are linted by Ruff.
         check = "uv run --locked check-ast {{files}}"
     }
     ["ruff"] {
-        glob = List("**/*.py", "**/*.pyi", "**/*.ipynb")
+        match_any = ruffFiles
         check = "uv run --locked ruff check {{files}}"
         fix = "uv run --locked ruff check --fix {{files}}"
     }
     ["format"] {
-        glob = List("**/*.py", "**/*.pyi", "**/*.ipynb")
+        match_any = ruffFiles
         check = "uv run --locked ruff format --check {{files}}"
         fix = "uv run --locked ruff format {{files}}"
     }

@@ -40,7 +40,7 @@ local fast = new Mapping<String, Step> {
     }
     ["ruff"] {
         match_any = ruffFiles
-        check = "uv run --locked ruff check {{files}}"
+        check = "uv run --locked ruff check --no-fix --no-fix-only {{files}}"
         fix = "uv run --locked ruff check --fix {{files}}"
     }
     ["format"] {

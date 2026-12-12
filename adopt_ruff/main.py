@@ -17,7 +17,6 @@ from adopt_ruff.models.ruff_output import SyntaxDiagnostic, Violation
 from adopt_ruff.models.rule import FixAvailability, Rule
 from adopt_ruff.utils import ARTIFACTS_PATH, logger, output_table, search_config_file
 
-
 _RUFF_ROWS = TypeAdapter(list[dict])
 
 

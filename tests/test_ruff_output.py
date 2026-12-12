@@ -78,7 +78,9 @@ class RuffOutputTest(TestCase):
         self.assertIn("empty-percent-format-cell", self.warnings.getvalue())
 
     def test_syntax_diagnostic_is_visible_but_not_counted_as_a_rule(self):
-        _, findings, _ = self.read_output([RULE], [SYNTAX, FINDING])
+        _, findings, _ = self.read_output(
+            [RULE], [SYNTAX | {"end_location": SYNTAX["location"]}, FINDING]
+        )
         self.assertEqual([v.code for v in findings], ["F821"])
         self.assertIn(
             "broken.py:2:4: invalid-syntax: Expected an expression",
@@ -86,10 +88,12 @@ class RuffOutputTest(TestCase):
         )
 
     def test_legacy_null_code_syntax_diagnostic_is_visible(self):
-        _, findings, _ = self.read_output([RULE], [SYNTAX | {"code": None}])
+        _, findings, _ = self.read_output(
+            [RULE], [SYNTAX | {"code": None, "location": {"row": 1, "column": 1}}]
+        )
         self.assertEqual(findings, ())
         self.assertIn(
-            "broken.py:2:4: invalid-syntax: Expected an expression",
+            "broken.py:1:1: invalid-syntax: Expected an expression",
             self.warnings.getvalue(),
         )
 
@@ -118,6 +122,7 @@ class RuffOutputTest(TestCase):
             RULE | {"linter": None},
             {k: v for k, v in UNCODED.items() if k != "code"},
             UNCODED | {"summary": None},
+            UNCODED | {"preview": "yes"},
         ):
             with self.subTest(row=row), self.assertRaises(ValidationError):
                 self.read_output([row], [])
@@ -127,6 +132,11 @@ class RuffOutputTest(TestCase):
             FINDING | {"url": None},
             SYNTAX | {"code": "F821"},
             SYNTAX | {"location": {}},
+            SYNTAX | {"location": {"row": True, "column": 4}},
+            SYNTAX | {"location": {"row": 1, "column": 0}},
+            SYNTAX | {"end_location": {"row": -1, "column": 1}},
+            SYNTAX | {"end_location": {"row": 1, "column": 5}},
+            SYNTAX | {"end_location": {"row": 2, "column": 3}},
             {k: v for k, v in SYNTAX.items() if k != "code"},
         ):
             with self.subTest(row=row), self.assertRaises(ValidationError):

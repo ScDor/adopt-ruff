@@ -37,6 +37,7 @@ def _read_rules(entries: list[dict]) -> set[Rule]:
             if not (
                 entry.get("code", "") is None
                 and entry.get("linter", "") is None
+                and isinstance(entry.get("preview"), bool)
                 and all(e["loc"] in {("code",), ("linter",)} for e in error.errors())
             ):
                 raise
@@ -48,7 +49,7 @@ def _read_violations(entries: list[dict]) -> tuple[Violation, ...]:
     violations = []
     for entry in entries:
         if entry.get("code", "") in ("invalid-syntax", None):
-            diagnostic = SyntaxDiagnostic.model_validate(entry)
+            diagnostic = SyntaxDiagnostic.model_validate(entry, strict=True)
             location = diagnostic.location
             _warn(
                 f"{diagnostic.filename}:{location.row}:{location.column}: "

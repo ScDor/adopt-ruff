@@ -72,9 +72,10 @@ class RuffConfig(BaseModel):
             )
             raw_config = RawRuffConfig.default_config()
 
+        code_to_rule = {rule.code: rule for rule in rules}
         return RuffConfig(
-            selected_rules=_parse_raw_rules(raw_config.selected_codes, rules),
-            ignored_rules=_parse_raw_rules(raw_config.ignored_codes, rules),
+            selected_rules=_parse_raw_rules(raw_config.selected_codes, code_to_rule),
+            ignored_rules=_parse_raw_rules(raw_config.ignored_codes, code_to_rule),
         )
 
     @property
@@ -82,19 +83,19 @@ class RuffConfig(BaseModel):
         return self.selected_rules | self.ignored_rules
 
 
-def _parse_raw_rules(raw_codes: set[str], rules: set[Rule]) -> set[Rule]:
+def _parse_raw_rules(raw_codes: set[str], code_to_rule: dict[str, Rule]) -> set[Rule]:
     """Convert code values (E401), categories (E) and ALL, into Rule objects."""
     if "ALL" in raw_codes:
-        return rules
-
-    code_to_rule = {rule.code: rule for rule in rules}
+        return set(code_to_rule.values())
 
     result: set[Rule] = set()
 
     for code in raw_codes:
         if code.isalpha() or len(code) < MIN_RULE_CODE_LEN:
             code_rules = tuple(
-                rule for rule in rules if rule.code.removeprefix(code).isnumeric()
+                rule
+                for rule in code_to_rule.values()
+                if rule.code.removeprefix(code).isnumeric()
             )
             logger.debug(
                 f"assuming {code} is a category, adding {len(code_rules)} rules: {sorted(r.code for r in code_rules)!s}"

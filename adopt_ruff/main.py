@@ -1,21 +1,63 @@
-import itertools
-import json
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Iterable
+from operator import attrgetter
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
-import more_itertools
 import typer
 from mdutils.mdutils import MdUtils
 from packaging.version import Version
+from pydantic import TypeAdapter, ValidationError
 from tabulate import tabulate
 
 from adopt_ruff.models.ruff_config import RuffConfig
-from adopt_ruff.models.ruff_output import Violation
+from adopt_ruff.models.ruff_output import SyntaxDiagnostic, Violation
 from adopt_ruff.models.rule import FixAvailability, Rule
 from adopt_ruff.utils import ARTIFACTS_PATH, logger, output_table, search_config_file
+
+_RUFF_ROWS = TypeAdapter(list[dict])
+
+
+def _warn(message: str) -> None:
+    line = "".join(c if c.isprintable() else repr(c)[1:-1] for c in message)
+    # GitHub Actions recognizes legacy commands anywhere in a log line.
+    logger.warning(line.replace("##[", r"##\x5b"))
+
+
+def _read_rules(entries: list[dict]) -> set[Rule]:
+    rules = set()
+    for entry in entries:
+        try:
+            rules.add(Rule.model_validate(entry))
+        except ValidationError as error:
+            # Ruff 0.17.7 includes rules without a code or linter. Both
+            # fields must be explicitly null and all other fields valid.
+            if not (
+                entry.get("code", "") is None
+                and entry.get("linter", "") is None
+                and isinstance(entry.get("preview"), bool)
+                and all(e["loc"] in {("code",), ("linter",)} for e in error.errors())
+            ):
+                raise
+            _warn(f"Skipping Ruff rule {entry['name']} without a code or linter")
+    return rules
+
+
+def _read_violations(entries: list[dict]) -> tuple[Violation, ...]:
+    violations = []
+    for entry in entries:
+        if entry.get("code", "") in ("invalid-syntax", None):
+            diagnostic = SyntaxDiagnostic.model_validate(entry, strict=True)
+            location = diagnostic.location
+            _warn(
+                f"{diagnostic.filename}:{location.row}:{location.column}: "
+                f"invalid-syntax: {diagnostic.message}"
+            )
+        else:
+            violations.append(Violation.model_validate(entry))
+    return tuple(violations)
 
 
 def run_ruff(path: Path) -> tuple[set[Rule], tuple[Violation, ...], Version]:
@@ -35,9 +77,8 @@ def run_ruff(path: Path) -> tuple[set[Rule], tuple[Violation, ...], Version]:
         sys.exit(1)
 
     # Now when ruff is found, assume the following commands will run properly
-    rules = {
-        Rule(**value)
-        for value in json.loads(
+    rules = _read_rules(
+        _RUFF_ROWS.validate_json(
             subprocess.run(
                 ["ruff", "rule", "--all", "--output-format=json"],
                 check=True,
@@ -45,13 +86,12 @@ def run_ruff(path: Path) -> tuple[set[Rule], tuple[Violation, ...], Version]:
                 capture_output=True,
             ).stdout
         )
-    }
+    )
     logger.debug(f"read {len(rules)} rules from JSON output")
 
-    violations = tuple(
-        Violation(**value)
-        for value in json.loads(
-            subprocess.run(  # noqa: S603 - pass the validated directory without a shell.
+    violations = _read_violations(
+        _RUFF_ROWS.validate_json(
+            subprocess.run(  # noqa: S603 - pass the validated path without a shell.
                 [
                     "ruff",
                     "check",
@@ -84,17 +124,15 @@ def run(
     repo_name_header = f"for {repo_name} " if repo_name else ""
     md.new_header(1, f"adopt-ruff report {repo_name_header}(ruff {ruff_version!s})")
 
-    configured_rules = config.all_rules
+    respected, autofixable, applicable_rules = classify_rules(
+        rules,
+        violations,
+        config.all_rules,
+        include_sometimes_fixable=include_sometimes_fixable,
+        include_preview=include_preview,
+    )
 
-    if respected := sorted(
-        respected_rules(
-            violations,
-            rules,
-            configured_rules,
-            include_preview,
-        ),
-        key=lambda rule: rule.code,
-    ):
+    if respected:
         md.new_header(2, "Respected Ruff rules")
         md.new_line(
             f"{len(respected)} Ruff rules are already respected in the repo - "
@@ -107,15 +145,7 @@ def run(
             collapsible=True,
         )
 
-    if autofixable := sort_by_code(
-        autofixable_rules(
-            violations,
-            rules,
-            configured_rules,
-            include_sometimes_fixable,
-            include_preview,
-        )
-    ):
+    if autofixable:
         md.new_header(2, "Autofixable Ruff rules")
         always_status = " (sometimes)" if include_sometimes_fixable else ""
         md.new_line(
@@ -128,45 +158,22 @@ def run(
             collapsible=True,
         )
 
-    if violated_rule_to_violations := (
-        violated_rules(
-            violations,
-            rules,
-            excluded_rules=(
-                itertools.chain.from_iterable(
-                    (configured_rules, respected, autofixable)
-                )
-            ),
-            include_preview=include_preview,
-        )
-    ):
-        rule_to_violation_count = {
-            rule: len(violations_)
-            for rule, violations_ in violated_rule_to_violations.items()
-        }
-
-        applicable_rules = sorted(
-            violated_rule_to_violations.keys(),
-            key=lambda rule: (rule_to_violation_count[rule], rule.linter, rule.code),
-        )
-
+    if applicable_rules:
         md.new_header(2, "Applicable Rules")
         md.new_line(
             f"{len(applicable_rules)} other Ruff rules are not yet configured in the repository"
         )
         output_table(
-            items=(
-                [
-                    r.as_dict() | {"Violations": rule_to_violation_count[r]}
-                    for r in applicable_rules
-                ]
-            ),
+            items=[
+                rule.as_dict() | {"Violations": count}
+                for rule, count in applicable_rules.items()
+            ],
             path=ARTIFACTS_PATH / "applicable.csv",
             md=md,
             collapsible=True,
         )
 
-    if not any((respected, autofixable, violated_rule_to_violations)):
+    if not any((respected, autofixable, applicable_rules)):
         md.new_line(
             f"You adopted Ruff well! 👏 {len(rules)} ruff rules are either selected or ignored."
         )
@@ -194,76 +201,54 @@ def run(
     return md.get_md_text()
 
 
-def sort_by_code(rules: Iterable[Rule]) -> list[Rule]:
-    return sorted(rules, key=lambda rule: rule.code)
+class RuleGroups(NamedTuple):
+    """Report groups in display order, with counts for applicable rules."""
+
+    respected: list[Rule]
+    autofixable: list[Rule]
+    applicable: dict[Rule, int]
 
 
-def respected_rules(
-    violations: tuple[Violation, ...],
-    rules: Iterable[Rule],
-    configured_rules: set[Rule],
-    include_preview: bool,
-) -> set[Rule]:
-    violated_codes = {v.code for v in violations}
-
-    return {
-        rule
-        for rule in rules
-        if (rule.code not in violated_codes)
-        and (rule not in configured_rules)
-        and (include_preview or (not rule.preview))
-    }
-
-
-def autofixable_rules(
-    violations: tuple[Violation, ...],
-    rules: Iterable[Rule],
-    configured_rules: set[Rule],
-    include_sometimes_fixable: bool = False,
-    include_preview: bool = False,
-) -> set[Rule]:
-    violated_codes = {v.code for v in violations}
-
-    return {
-        rule
-        for rule in rules
-        if rule.code in violated_codes
-        and rule not in configured_rules
-        and rule.is_fixable
-        and (not rule.preview if not include_preview else True)
-        and (
-            rule.fix == FixAvailability.ALWAYS
-            if not include_sometimes_fixable
-            else True
-        )
-    }
-
-
-def violated_rules(
-    violations: tuple[Violation, ...],
-    rules: set[Rule],
-    excluded_rules: Iterable[Rule],
-    include_preview: bool,
-) -> dict[Rule, tuple[Violation, ...]]:
-    ignore_codes = {rule.code for rule in excluded_rules}
-    return {
-        rule: violations
-        for rule, violations in map_rules_to_violations(rules, violations).items()
-        if (rule.code not in ignore_codes) and (include_preview or (not rule.preview))
-    }
-
-
-def map_rules_to_violations(
+def classify_rules(
     rules: Iterable[Rule],
     violations: Iterable[Violation],
-) -> dict[Rule, tuple[Violation, ...]]:
-    code_to_violations = more_itertools.bucket(violations, key=lambda v: v.code)
-    code_to_rule = {rule.code: rule for rule in rules}
+    configured_rules: set[Rule],
+    *,
+    include_sometimes_fixable: bool,
+    include_preview: bool,
+) -> RuleGroups:
+    """Count diagnostics and partition the Ruff catalog in one pass each."""
+    counts = Counter(v.code for v in violations)
+    respected: list[Rule] = []
+    autofixable: list[Rule] = []
+    applicable: dict[Rule, int] = {}
 
-    return {
-        code_to_rule[code]: tuple(code_to_violations[code])
-        for code in code_to_violations
-    }
+    for rule in rules:
+        count = counts.pop(rule.code, 0)
+        if rule in configured_rules or (rule.preview and not include_preview):
+            continue
+        if not count:
+            respected.append(rule)
+        elif rule.is_fixable and (
+            include_sometimes_fixable or rule.fix == FixAvailability.ALWAYS
+        ):
+            autofixable.append(rule)
+        else:
+            applicable[rule] = count
+
+    if counts:
+        raise KeyError(next(iter(counts)))
+
+    return RuleGroups(
+        sorted(respected, key=attrgetter("code")),
+        sorted(autofixable, key=attrgetter("code")),
+        {
+            rule: applicable[rule]
+            for rule in sorted(
+                applicable, key=lambda rule: (applicable[rule], rule.linter, rule.code)
+            )
+        },
+    )
 
 
 def _main(

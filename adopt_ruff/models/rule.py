@@ -25,7 +25,7 @@ class FixAvailability(Enum):
 
 
 class Rule(BaseModel):
-    model_config = ConfigDict(frozen=True, use_enum_values=True)
+    model_config = ConfigDict(frozen=True)
 
     name: str
     code: str

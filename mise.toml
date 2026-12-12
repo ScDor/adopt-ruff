@@ -24,7 +24,8 @@ exec hk run pre-commit --check --stash none --no-stage -- "$@"
 run = "hk fix --no-stage"
 
 [tasks.test]
-run = "uv run --locked python -m unittest discover -s tests -v"
+# Python 3.12+ returns exit code 5 when discovery finds no tests.
+run = 'uv run --locked --python ">=3.12" python -m unittest discover -s tests -v'
 
 [tasks.check]
 run = "hk check --all --check"

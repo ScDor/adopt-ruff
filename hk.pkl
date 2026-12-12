@@ -1,0 +1,48 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+local fast = new Mapping<String, Step> {
+    ["whitespace"] = Builtins.trailing_whitespace
+    ["newline"] = Builtins.newlines
+    ["conflicts"] = Builtins.check_merge_conflict
+    ["toml"] {
+        glob = "**/*.toml"
+        check = "uv run --locked check-toml {{files}}"
+    }
+    ["yaml"] {
+        glob = List("**/*.yaml", "**/*.yml")
+        check = "uv run --locked check-yaml {{files}}"
+    }
+    ["json"] {
+        glob = "**/*.json"
+        check = "uv run --locked check-json {{files}}"
+    }
+    ["ast"] {
+        glob = "**/*.py"
+        check = "uv run --locked check-ast {{files}}"
+    }
+    ["ruff"] {
+        glob = List("**/*.py", "**/*.pyi", "**/*.ipynb")
+        check = "uv run --locked ruff check {{files}}"
+        fix = "uv run --locked ruff check --fix {{files}}"
+    }
+    ["format"] {
+        glob = List("**/*.py", "**/*.pyi", "**/*.ipynb")
+        check = "uv run --locked ruff format --check {{files}}"
+        fix = "uv run --locked ruff format {{files}}"
+    }
+}
+
+local full = (fast) {
+    ["ty"] { check = "uv run --locked --all-groups ty check" }
+    ["duplicates"] { check = "jscpd adopt_ruff tests --threshold 0 --fail-on-empty" }
+    ["tests"] { check = "mise run test" }
+    ["build"] { check = "uv build --no-sources" }
+}
+
+hooks {
+    ["pre-commit"] { steps = fast; fix = false }
+    ["pre-push"] { steps { ["all-files"] { check = "hk check --all --check" } } }
+    ["check"] { steps = full; fix = false }
+    ["fix"] { steps = fast; fix = true }
+}

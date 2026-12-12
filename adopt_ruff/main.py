@@ -51,7 +51,7 @@ def run_ruff(path: Path) -> tuple[set[Rule], tuple[Violation, ...], Version]:
     violations = tuple(
         Violation(**value)
         for value in json.loads(
-            subprocess.run(
+            subprocess.run(  # noqa: S603 - pass the validated directory without a shell.
                 [
                     "ruff",
                     "check",
@@ -313,7 +313,7 @@ def _main(
             envvar="ADOPT_RUFF_REPO_NAME",
         ),
     ] = None,
-):
+) -> None:
     logger.debug(f"{code_path.resolve()=!s}")
     logger.debug(f"{ruff_conf_path=!s}")
     logger.debug(f"{include_preview=}")
@@ -340,7 +340,7 @@ def _main(
     logger.debug("wrote output to result.md")
 
 
-def main():
+def main() -> None:
     typer.run(_main)
 
 

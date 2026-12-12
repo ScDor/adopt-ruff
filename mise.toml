@@ -1,0 +1,33 @@
+min_version = "2026.12.7"
+
+[tools]
+python = "3.14.2"
+uv = "0.13.9"
+hk = "2.16.0"
+pkl = "0.33.1"
+node = "24.22.3"
+"npm:jscpd" = "5.4.3"
+
+[tasks.install-hooks]
+run = "hk install --mise"
+
+[tasks.focus]
+run = '''
+#!/bin/sh
+if [ "$#" -eq 0 ]; then
+  exec hk run pre-commit --check --staged --no-stage
+fi
+exec hk run pre-commit --check --stash none --no-stage -- "$@"
+'''
+
+[tasks.fix]
+run = "hk fix --no-stage"
+
+[tasks.test]
+run = "uv run --locked python -m unittest discover -s tests -v"
+
+[tasks.check]
+run = "hk check --all --check"
+
+[tasks.setup]
+run = "uv sync --locked --all-groups"

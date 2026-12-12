@@ -46,5 +46,5 @@ class Rule(BaseModel):
         }
 
     @property
-    def is_fixable(self):
+    def is_fixable(self) -> bool:
         return self.fix in {FixAvailability.ALWAYS, FixAvailability.SOMETIMES}

@@ -21,7 +21,7 @@ build-backend = "hatchling.build"
 [dependency-groups]
 dev = [
     "ty",
-    "prek",
+    "pre-commit-hooks==6.0.0",
     "ruff>=0.8.4",
 ]
 typing = [
@@ -37,27 +37,17 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["ALL"]
 ignore = [
-    "ISC001",
-    "ANN201",
-    "ANN202",
-    "D",
-    "COM812",
-    "EM102",
-    "TRY003",
-    "S113",
-    "G003",
-    "G004",
-    "INP001",
-    "S501",
-    "E501",
-    "TD002",
-    "TD003",
-    "TD004",
-    "FIX002",
-    "EM101",
-    "FBT001",
-    "FBT002",
-    "S603",
-    "S607",
-    "PLR0913",
+    "COM812",  # Ruff format owns trailing commas.
+    "D203", "D213",  # Prefer D211 and D212 for docstring placement.
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# Existing modules document selected interfaces.
+"adopt_ruff/**/*.py" = ["D1"]
+"tests/__init__.py" = ["D104"]
+# Keep the positional API, long report strings and PATH-based Ruff invocation.
+"adopt_ruff/main.py" = ["FBT001", "FBT002", "PLR0913", "E501", "S607"]
+# Preserve positional table options and inline validation messages.
+"adopt_ruff/utils.py" = ["FBT001", "TRY003", "EM101"]
+"adopt_ruff/models/ruff_config.py" = ["E501", "TRY003", "EM102"]
+"tests/*.py" = ["PT009"]  # Use unittest assertions with unittest discovery.

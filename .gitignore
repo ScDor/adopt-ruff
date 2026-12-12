@@ -6,3 +6,7 @@ __pycache__
 /artifacts
 .python-version
 .worktrees/
+
+.tools/
+.venv/
+dist/

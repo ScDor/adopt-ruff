@@ -28,13 +28,15 @@ runs:
   using: "composite"
   steps:
     - name: Install adopt-ruff
-      run: pip install git+https://github.com/ScDor/adopt-ruff@${{inputs.ref}} -q
+      env:
+        ADOPT_RUFF_REF: ${{ inputs.ref }}
+      run: pip install "git+https://github.com/ScDor/adopt-ruff@${ADOPT_RUFF_REF}" -q
       shell: bash
 
     - name: Run adopt-ruff
       run: |
         adopt-ruff
-        cat result.md > $GITHUB_STEP_SUMMARY
+        cat result.md > "$GITHUB_STEP_SUMMARY"
       env:
         ADOPT_RUFF_REPO_NAME: ${{ inputs.repo-name  }}
         ADOPT_RUFF_SOMETIMES_FIXABLE: ${{ inputs.include-sometimes-fixable  }}
@@ -43,6 +45,6 @@ runs:
         ADOPT_RUFF_CONFIG_FILE_PATH: ${{ inputs.config-file-path  }}
       shell: bash
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         path: artifacts

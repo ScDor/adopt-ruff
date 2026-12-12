@@ -100,7 +100,7 @@ def _parse_raw_rules(raw_codes: set[str], rules: set[Rule]) -> set[Rule]:
                 f"assuming {code} is a category, adding {len(code_rules)} rules: {sorted(r.code for r in code_rules)!s}"
             )
             result.update(code_rules)
-            # TODO are there cases of category names with len>=MIN_RULE_CODE_LEN, mixing alpha&digits?
+            # Longer alphanumeric selectors are treated as exact codes.
         else:
             result.add(code_to_rule[code])
 

@@ -24,7 +24,7 @@ To decide whether to consider a rule, `adopt-ruff` uses arguments. See below on 
 ## Usage
 
 ### As a Github action (recommended)
-Create a yaml file under `.github/workspaces` in your repo, with the following content:
+Create a yaml file under `.github/workflows` in your repo, with the following content:
 
 ```yaml
 name: Adopt Ruff
@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up python
         id: setup-python
@@ -81,16 +81,35 @@ To pass arguments different than the default, use the `with` key. The values men
 
 ### Locally
 Install by running `pip install git+https://github.com/ScDor/adopt-ruff`.\
-Run `adopt-ruff --help` for more information.\
+Run `adopt-ruff --help` for more information.
 
 
 #### Arguments
-- `--path`: directory adopt-ruff will search for ruff violations.
-- `--ruff-conf-path`: Path to the `pyproject.toml` ,`ruff.toml` or `.ruff.toml`. When not provided, `adopt-ruff` will attempt to seach one of those under `path`.
+- `--code-path`: directory adopt-ruff will search for ruff violations.
+- `--ruff-conf-path`: Path to the `pyproject.toml` ,`ruff.toml` or `.ruff.toml`. When not provided, `adopt-ruff` will attempt to search for one of those under `path`.
 - `--sometimes-fixable`: whether to consider sometimes-fixable rules as fixable.
 - `--preview`/`--no-preview`: whether to include preview rules.
 - `--repo-name`: Will be shown in the output. When not provided, won't be shown.
 
+
+## Development
+
+Install [mise](https://mise.jdx.dev/) 2026.12.7 and review `mise.toml` before trusting the checkout.
+
+```sh
+mise trust
+mise install
+mise run setup
+mise run install-hooks
+```
+
+- `mise run focus adopt_ruff/main.py` runs the fast hk checks on the working copy. Without paths it checks the working copies of staged files. Neither mode fixes or stages files.
+- `mise run fix path/to/file.py` applies fixes for review without staging.
+- `mise run test` runs the regression tests with the locked Ruff version.
+- `mise run check` runs the pre-push and CI gate across the repository, including file validation, Ruff, ty, duplication detection, tests and a package build. The initial jscpd scan found no clones, so any detected duplication fails the gate.
+
+The separate action smoke job exercises the latest Ruff to catch upstream changes.
+The skill in `skills/adopt-ruff` is distributed with the project.
 
 # Report Example
 ## adopt-ruff report for ScDor/my-dummy-repo (ruff 0.1.13)

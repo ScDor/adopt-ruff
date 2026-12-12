@@ -21,7 +21,7 @@ class Fix(BaseModel):
 
 
 class Violation(BaseModel):
-    cell: None  # TODO handle notebook output
+    cell: None  # Notebook output is currently unsupported.
     code: str
     end_location: Location
     filename: str

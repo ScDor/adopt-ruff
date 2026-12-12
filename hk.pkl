@@ -51,7 +51,11 @@ local fast = new Mapping<String, Step> {
 }
 
 local full = (fast) {
-    ["ty"] { check = "uv run --locked --all-groups ty check" }
+    ["ty"] {
+        // Directory discovery alone skips extensionless Python scripts.
+        match_any = ruffFiles
+        check = "uv run --locked --all-groups ty check . -- {{files}}"
+    }
     ["duplicates"] { check = "jscpd adopt_ruff tests --threshold 0 --fail-on-empty" }
     ["tests"] { check = "mise run test" }
     ["build"] { check = "uv build --no-sources" }

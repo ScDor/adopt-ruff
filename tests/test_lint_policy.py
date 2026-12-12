@@ -33,7 +33,7 @@ class LintPolicyTests(unittest.TestCase):
         self.assertIn("D103", result.stdout)
 
     def test_extensionless_python_script(self) -> None:
-        """Keep Python scripts and special configuration names in the fast checks."""
+        """Keep Python scripts and special configuration names in the full gate."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env["GIT_CONFIG_GLOBAL"] = os.devnull  # Ignore user-wide file exclusions.
         with TemporaryDirectory() as directory:
@@ -55,7 +55,7 @@ class LintPolicyTests(unittest.TestCase):
                 [  # noqa: S607 - use mise's hk
                     "hk",
                     "run",
-                    "pre-commit",
+                    "check",
                     "--plan",
                     "--json",
                     "--all",
@@ -69,7 +69,15 @@ class LintPolicyTests(unittest.TestCase):
         steps = json.loads(result.stdout)["steps"]
         counts = {s["name"]: s["fileCount"] for s in steps if s["status"] == "included"}
         # Both scripts need AST checks. Ruff also reads the JSON notebook.
-        expected = {"ast": 2, "ruff": 3, "format": 3, "json": 2, "toml": 1, "yaml": 1}
+        expected = {
+            "ast": 2,
+            "ruff": 3,
+            "format": 3,
+            "ty": 3,
+            "json": 2,
+            "toml": 1,
+            "yaml": 1,
+        }
         for step, count in expected.items():
             with self.subTest(step=step):
                 self.assertEqual(counts.get(step), count)

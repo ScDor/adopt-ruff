@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from pydantic import BaseModel
+from typing import Literal, Self
+
+from pydantic import BaseModel, PositiveInt, model_validator
 
 
 class Location(BaseModel):
@@ -18,6 +20,30 @@ class Fix(BaseModel):
     applicability: str
     edits: tuple[Edit, ...]
     message: str | None
+
+
+class SyntaxLocation(BaseModel):
+    column: PositiveInt
+    row: PositiveInt
+
+
+class SyntaxDiagnostic(BaseModel):
+    cell: None
+    code: Literal["invalid-syntax"] | None
+    end_location: SyntaxLocation
+    filename: str
+    fix: None
+    location: SyntaxLocation
+    message: str
+    noqa_row: None
+    url: None
+
+    @model_validator(mode="after")
+    def validate_range(self) -> Self:
+        start, end = self.location, self.end_location
+        if (end.row, end.column) < (start.row, start.column):
+            raise ValueError("Ruff syntax range ends before it starts")
+        return self
 
 
 class Violation(BaseModel):

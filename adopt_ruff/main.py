@@ -1,5 +1,4 @@
 import itertools
-import json
 import subprocess
 import sys
 from collections.abc import Iterable
@@ -10,12 +9,55 @@ import more_itertools
 import typer
 from mdutils.mdutils import MdUtils
 from packaging.version import Version
+from pydantic import TypeAdapter, ValidationError
 from tabulate import tabulate
 
 from adopt_ruff.models.ruff_config import RuffConfig
-from adopt_ruff.models.ruff_output import Violation
+from adopt_ruff.models.ruff_output import SyntaxDiagnostic, Violation
 from adopt_ruff.models.rule import FixAvailability, Rule
 from adopt_ruff.utils import ARTIFACTS_PATH, logger, output_table, search_config_file
+
+_RUFF_ROWS = TypeAdapter(list[dict])
+
+
+def _warn(message: str) -> None:
+    line = "".join(c if c.isprintable() else repr(c)[1:-1] for c in message)
+    # GitHub Actions recognizes legacy commands anywhere in a log line.
+    logger.warning(line.replace("##[", r"##\x5b"))
+
+
+def _read_rules(entries: list[dict]) -> set[Rule]:
+    rules = set()
+    for entry in entries:
+        try:
+            rules.add(Rule.model_validate(entry))
+        except ValidationError as error:
+            # Ruff 0.17.7 includes rules without a code or linter. Both
+            # fields must be explicitly null and all other fields valid.
+            if not (
+                entry.get("code", "") is None
+                and entry.get("linter", "") is None
+                and isinstance(entry.get("preview"), bool)
+                and all(e["loc"] in {("code",), ("linter",)} for e in error.errors())
+            ):
+                raise
+            _warn(f"Skipping Ruff rule {entry['name']} without a code or linter")
+    return rules
+
+
+def _read_violations(entries: list[dict]) -> tuple[Violation, ...]:
+    violations = []
+    for entry in entries:
+        if entry.get("code", "") in ("invalid-syntax", None):
+            diagnostic = SyntaxDiagnostic.model_validate(entry, strict=True)
+            location = diagnostic.location
+            _warn(
+                f"{diagnostic.filename}:{location.row}:{location.column}: "
+                f"invalid-syntax: {diagnostic.message}"
+            )
+        else:
+            violations.append(Violation.model_validate(entry))
+    return tuple(violations)
 
 
 def run_ruff(path: Path) -> tuple[set[Rule], tuple[Violation, ...], Version]:
@@ -35,9 +77,8 @@ def run_ruff(path: Path) -> tuple[set[Rule], tuple[Violation, ...], Version]:
         sys.exit(1)
 
     # Now when ruff is found, assume the following commands will run properly
-    rules = {
-        Rule(**value)
-        for value in json.loads(
+    rules = _read_rules(
+        _RUFF_ROWS.validate_json(
             subprocess.run(
                 ["ruff", "rule", "--all", "--output-format=json"],
                 check=True,
@@ -45,12 +86,11 @@ def run_ruff(path: Path) -> tuple[set[Rule], tuple[Violation, ...], Version]:
                 capture_output=True,
             ).stdout
         )
-    }
+    )
     logger.debug(f"read {len(rules)} rules from JSON output")
 
-    violations = tuple(
-        Violation(**value)
-        for value in json.loads(
+    violations = _read_violations(
+        _RUFF_ROWS.validate_json(
             subprocess.run(
                 [
                     "ruff",

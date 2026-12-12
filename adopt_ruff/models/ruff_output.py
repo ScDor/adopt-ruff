@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -18,6 +20,18 @@ class Fix(BaseModel):
     applicability: str
     edits: tuple[Edit, ...]
     message: str | None
+
+
+class SyntaxDiagnostic(BaseModel):
+    cell: None
+    code: Literal["invalid-syntax"] | None
+    end_location: Location
+    filename: str
+    fix: None
+    location: Location
+    message: str
+    noqa_row: None
+    url: None
 
 
 class Violation(BaseModel):

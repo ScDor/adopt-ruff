@@ -3,7 +3,7 @@ min_version = "2026.12.7"
 [tools]
 python = "3.14.2"
 uv = "0.13.15"
-hk = "2.16.0"
+hk = "2.17.0"
 pkl = "0.33.1"
 node = "24.24.0"
 "npm:jscpd" = "5.4.3"

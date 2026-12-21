@@ -6,7 +6,7 @@ uv = "0.13.17"
 hk = "2.17.0"
 pkl = "0.33.1"
 node = "24.24.0"
-"npm:jscpd" = "5.4.3"
+"npm:jscpd" = "5.4.4"
 
 [tasks.install-hooks]
 run = "hk install --mise"
